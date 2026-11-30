@@ -18,7 +18,7 @@ android {
         testApplicationId = "me.aboutblank.relaymail.tests"
 
         versionCode = 4
-        versionName = "27.0"
+        versionName = "28.0"
 
         buildConfigField("String", "CLIENT_INFO_APP_NAME", "\"RelayMail\"")
     }
