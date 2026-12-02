@@ -43,9 +43,7 @@ class FundingReminderTest {
 
     @Test
     fun `should set reference timestamp when not set`() {
-        val activity = createTestActivity(
-            installTime = REMINDER_REFERENCE_TIMESTAMP,
-        )
+        val activity = createTestActivity()
         val activityProvider = FakeActivityProvider(activity)
         val settings = FakeFundingSettings(reminderReferenceTimestamp = REMINDER_REFERENCE_TIMESTAMP_UNSET)
         val fragmentObserver = FakeFragmentLifecycleObserver()
@@ -54,6 +52,7 @@ class FundingReminderTest {
             settings = settings,
             fragmentObserver = fragmentObserver,
             scope = CoroutineScope(mainDispatcher.testDispatcher),
+            clock = TestClock(Instant.fromEpochMilliseconds(REMINDER_REFERENCE_TIMESTAMP)),
         )
 
         testSubject.registerReminder { }
@@ -64,9 +63,7 @@ class FundingReminderTest {
 
     @Test
     fun `should not set reference timestamp when already set`() {
-        val activity = createTestActivity(
-            installTime = 2000L,
-        )
+        val activity = createTestActivity()
         val activityProvider = FakeActivityProvider(activity)
         val settings = FakeFundingSettings(reminderReferenceTimestamp = REMINDER_REFERENCE_TIMESTAMP)
         val fragmentObserver = FakeFragmentLifecycleObserver()
@@ -75,6 +72,7 @@ class FundingReminderTest {
             settings = settings,
             fragmentObserver = fragmentObserver,
             scope = CoroutineScope(mainDispatcher.testDispatcher),
+            clock = TestClock(Instant.fromEpochMilliseconds(REMINDER_REFERENCE_TIMESTAMP)),
         )
 
         testSubject.registerReminder { }
@@ -90,6 +88,7 @@ class FundingReminderTest {
         val settings = FakeFundingSettings(
             reminderReferenceTimestamp = REMINDER_REFERENCE_TIMESTAMP,
             reminderShownTimestamp = REMINDER_SHOWN_TIMESTAMP,
+            fundingReminderCount = REMINDER_COUNTER_MAX,
         )
         val fragmentObserver = FakeFragmentLifecycleObserver()
         val testSubject = createTestSubject(
@@ -124,7 +123,7 @@ class FundingReminderTest {
             activityProvider = activityProvider,
             settings = settings,
             fragmentObserver = fragmentObserver,
-            dialog = { dialogShown = true },
+            dialog = { _, _, _ -> dialogShown = true },
             clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
             scope = CoroutineScope(mainDispatcher.testDispatcher),
         )
@@ -152,7 +151,7 @@ class FundingReminderTest {
             activityProvider = activityProvider,
             settings = settings,
             fragmentObserver = fragmentObserver,
-            dialog = { dialogShown = true },
+            dialog = { _, _, _ -> dialogShown = true },
             clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
             scope = CoroutineScope(mainDispatcher.testDispatcher),
         )
@@ -185,7 +184,7 @@ class FundingReminderTest {
             activityProvider = activityProvider,
             settings = settings,
             fragmentObserver = fragmentObserver,
-            dialog = { dialogShown = true },
+            dialog = { _, _, _ -> dialogShown = true },
             clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
             scope = CoroutineScope(mainDispatcher.testDispatcher),
         )
@@ -216,7 +215,7 @@ class FundingReminderTest {
             activityProvider = activityProvider,
             settings = settings,
             fragmentObserver = fragmentObserver,
-            dialog = { dialogShown = true },
+            dialog = { _, _, _ -> dialogShown = true },
             clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
             scope = CoroutineScope(mainDispatcher.testDispatcher),
         )
@@ -240,14 +239,14 @@ class FundingReminderTest {
             reminderShownTimestamp = REMINDER_SHOWN_TIMESTAMP,
             fundingReminderCount = REMINDER_COUNTER_FIRST_SHOWN,
         )
-        val currentTime = REMINDER_REFERENCE_TIMESTAMP + (FUNDING_REMINDER_DELAY_MILLIS * 2)
+        val currentTime = REMINDER_SHOWN_TIMESTAMP + (FUNDING_REMINDER_DELAY_MILLIS * 2)
         val fragmentObserver = FakeFragmentLifecycleObserver()
         var dialogShown = false
         val testSubject = createTestSubject(
             activityProvider = activityProvider,
             settings = settings,
             fragmentObserver = fragmentObserver,
-            dialog = { dialogShown = true },
+            dialog = { _, _, _ -> dialogShown = true },
             clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
             scope = CoroutineScope(mainDispatcher.testDispatcher),
         )
@@ -261,11 +260,68 @@ class FundingReminderTest {
         assertThat(settings.getReminderShownTimestamp()).isEqualTo(currentTime)
     }
 
+    @Test
+    fun `third reminder shows and increments timestamp and counter after second and after set time`() {
+        val activity = createTestActivity()
+        val activityProvider = FakeActivityProvider(activity)
+        val settings = FakeFundingSettings(
+            reminderReferenceTimestamp = REMINDER_REFERENCE_TIMESTAMP,
+            reminderShownTimestamp = REMINDER_SHOWN_TIMESTAMP,
+            fundingReminderCount = REMINDER_COUNTER_SECOND_SHOWN,
+        )
+        val currentTime = REMINDER_SHOWN_TIMESTAMP + (FUNDING_REMINDER_DELAY_MILLIS * 3)
+        val fragmentObserver = FakeFragmentLifecycleObserver()
+        var dialogShown = false
+        val testSubject = createTestSubject(
+            activityProvider = activityProvider,
+            settings = settings,
+            fragmentObserver = fragmentObserver,
+            dialog = { _, _, _ -> dialogShown = true },
+            clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
+            scope = CoroutineScope(mainDispatcher.testDispatcher),
+        )
+
+        // Test the reminder functionality
+        testSubject.registerReminder { }
+
+        assertThat(dialogShown).isEqualTo(true)
+        assertThat(fragmentObserver.isRegistered).isTrue()
+        assertThat(settings.getReminderShownCount()).isEqualTo(REMINDER_COUNTER_THIRD_SHOWN)
+        assertThat(settings.getReminderShownTimestamp()).isEqualTo(currentTime)
+    }
+
+    @Test
+    fun `fourth reminder is not shown shows and increments timestamp and counter after second and after set time`() {
+        val activity = createTestActivity()
+        val activityProvider = FakeActivityProvider(activity)
+        val settings = FakeFundingSettings(
+            reminderReferenceTimestamp = REMINDER_REFERENCE_TIMESTAMP,
+            reminderShownTimestamp = REMINDER_SHOWN_TIMESTAMP,
+            fundingReminderCount = REMINDER_COUNTER_THIRD_SHOWN,
+        )
+        val currentTime = REMINDER_SHOWN_TIMESTAMP + (FUNDING_REMINDER_DELAY_MILLIS * 4)
+        val fragmentObserver = FakeFragmentLifecycleObserver()
+        var dialogShown = false
+        val testSubject = createTestSubject(
+            activityProvider = activityProvider,
+            settings = settings,
+            fragmentObserver = fragmentObserver,
+            dialog = { _, _, _ -> dialogShown = true },
+            clock = TestClock(Instant.fromEpochMilliseconds(currentTime)),
+            scope = CoroutineScope(mainDispatcher.testDispatcher),
+        )
+
+        // Test the reminder functionality
+        testSubject.registerReminder { }
+
+        assertThat(fragmentObserver.isRegistered).isFalse()
+    }
+
     private fun createTestSubject(
         activityProvider: ActivityProvider,
         settings: FundingSettings,
         fragmentObserver: FundingReminderContract.FragmentLifecycleObserver,
-        dialog: Dialog = Dialog { },
+        dialog: Dialog = Dialog { fragmentManager, headerRes, bodyRes -> },
         clock: TestClock = TestClock(Instant.fromEpochMilliseconds(0)),
         scope: CoroutineScope,
     ): FundingReminder {
@@ -280,8 +336,7 @@ class FundingReminderTest {
     }
 
     private fun createTestActivity(
-        installTime: Long = INSTALL_TIME,
-        packageManager: PackageManager = createPackageManager(installTime),
+        packageManager: PackageManager = createPackageManager(),
         testLifecycleOwner: LifecycleOwner = TestLifecycleOwner(),
     ): AppCompatActivity {
         val activity = mock<AppCompatActivity>()
@@ -292,25 +347,14 @@ class FundingReminderTest {
         return activity
     }
 
-    private fun createPackageManager(
-        installTime: Long,
-        packageInfo: PackageInfo = createPackageInfo(installTime),
-    ): PackageManager {
+    private fun createPackageManager(): PackageManager {
         val packageManager = mock<PackageManager>()
-        whenever(packageManager.getPackageInfo(PACKAGE_NAME, 0)).thenReturn(packageInfo)
+        whenever(packageManager.getPackageInfo(PACKAGE_NAME, 0)).thenReturn(PackageInfo())
         return packageManager
-    }
-
-    private fun createPackageInfo(
-        installTime: Long,
-    ): PackageInfo = PackageInfo().apply {
-        firstInstallTime = installTime
     }
 
     private companion object {
         const val PACKAGE_NAME = "test.package.name"
-
-        const val INSTALL_TIME = 1000L
         const val REMINDER_REFERENCE_TIMESTAMP_UNSET = 0L
         const val REMINDER_REFERENCE_TIMESTAMP = 1000L
         const val REMINDER_SHOWN_TIMESTAMP_UNSET = 0L
@@ -321,7 +365,8 @@ class FundingReminderTest {
         const val REMINDER_COUNTER_UNSET = 0
         const val REMINDER_COUNTER_FIRST_SHOWN = 1
         const val REMINDER_COUNTER_SECOND_SHOWN = 2
-        const val REMINDER_COUNTER_MAX = REMINDER_COUNTER_SECOND_SHOWN
+        const val REMINDER_COUNTER_THIRD_SHOWN = 3
+        const val REMINDER_COUNTER_MAX = REMINDER_COUNTER_THIRD_SHOWN
 
         const val FUNDING_REMINDER_DELAY_MILLIS = 3 * 24 * 60 * 60 * 1000L
     }
