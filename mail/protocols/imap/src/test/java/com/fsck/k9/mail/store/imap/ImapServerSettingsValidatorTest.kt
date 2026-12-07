@@ -14,10 +14,11 @@ import com.fsck.k9.mail.oauth.AuthStateStorage
 import com.fsck.k9.mail.oauth.OAuth2TokenProvider
 import com.fsck.k9.mail.server.ServerSettingsValidationResult
 import com.fsck.k9.mail.store.imap.mockserver.MockImapServer
-import com.fsck.k9.mail.testing.security.FakeTrustManager
 import com.fsck.k9.mail.testing.security.SimpleTrustedSocketFactory
+import com.fsck.k9.mail.testing.security.fake.FakeTrustManager
 import java.net.UnknownHostException
 import kotlin.test.Test
+import net.thunderbird.components.core.logging.testing.TestLogger
 
 private const val USERNAME = "user"
 private const val PASSWORD = "password"
@@ -35,6 +36,7 @@ class ImapServerSettingsValidatorTest {
         oAuth2TokenProviderFactory = null,
         clientInfoAppName = CLIENT_NAME,
         clientInfoAppVersion = CLIENT_VERSION,
+        logger = TestLogger(),
     )
 
     @Test
@@ -89,6 +91,7 @@ class ImapServerSettingsValidatorTest {
             },
             clientInfoAppName = CLIENT_NAME,
             clientInfoAppVersion = CLIENT_VERSION,
+            logger = TestLogger(),
         )
         val server = startServer {
             output("* OK IMAP4rev1 server ready")

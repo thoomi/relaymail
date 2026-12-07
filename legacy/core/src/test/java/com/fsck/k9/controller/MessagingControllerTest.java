@@ -35,6 +35,7 @@ import com.fsck.k9.mailstore.SendState;
 import com.fsck.k9.notification.NotificationController;
 import com.fsck.k9.notification.NotificationStrategy;
 import net.thunderbird.components.core.logging.Logger;
+import net.thunderbird.components.core.logging.testing.TestLogger;
 import net.thunderbird.components.core.outcome.Outcome;
 import net.thunderbird.feature.account.AccountId;
 import net.thunderbird.feature.account.AccountIdFactory;
@@ -42,7 +43,7 @@ import net.thunderbird.feature.mail.message.list.LocalDeleteOperationDecider;
 import net.thunderbird.feature.mail.folder.api.OutboxFolderManager;
 import net.thunderbird.feature.mail.message.list.LocalMessageUidPrefixProvider;
 import net.thunderbird.feature.notification.api.NotificationManager;
-import net.thunderbird.feature.notification.testing.fake.FakeInAppOnlyNotification;
+import net.thunderbird.feature.notification.testing.fake.FakeInAppNotification;
 import net.thunderbird.feature.notification.testing.fake.FakeNotificationManager;
 import net.thunderbird.legacy.core.StubLocalDeleteOperationDecider;
 import net.thunderbird.legacy.core.mailstore.folder.FakeLocalMessageUidPrefixProvider;
@@ -137,9 +138,9 @@ public class MessagingControllerTest extends K9RobolectricTest {
         featureFlagProvider = key -> Disabled.INSTANCE;
 
         final NotificationManager notificationManager = new FakeNotificationManager(
-            notification -> Outcome.Companion.success(new FakeInAppOnlyNotification()),
-            notification -> Outcome.Companion.success(new FakeInAppOnlyNotification()),
-            id -> Outcome.Companion.success(new FakeInAppOnlyNotification())
+            notification -> Outcome.Companion.success(new FakeInAppNotification()),
+            notification -> Outcome.Companion.success(new FakeInAppNotification()),
+            id -> Outcome.Companion.success(new FakeInAppNotification())
         );
 
         final OutboxFolderManager fakeOutboxFolderManager = new FakeOutboxFolderManager(FOLDER_ID);
