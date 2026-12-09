@@ -10,29 +10,19 @@ import com.fsck.k9.mail.oauth.AuthStateStorage
 import com.fsck.k9.mail.oauth.OAuth2TokenProvider
 import com.fsck.k9.mail.oauth.OAuth2TokenProviderFactory
 import com.fsck.k9.mail.ssl.TrustedSocketFactory
+import net.thunderbird.components.core.logging.Logger
 
 /**
  * Fetches the list of folders from an IMAP server.
  */
-class ImapFolderFetcher internal constructor(
+class ImapFolderFetcher(
     private val trustedSocketFactory: TrustedSocketFactory,
     private val oAuth2TokenProviderFactory: OAuth2TokenProviderFactory?,
     private val clientInfoAppName: String,
     private val clientInfoAppVersion: String,
+    private val logger: Logger,
     private val imapStoreFactory: ImapStoreFactory,
 ) : FolderFetcher {
-    constructor(
-        trustedSocketFactory: TrustedSocketFactory,
-        oAuth2TokenProviderFactory: OAuth2TokenProviderFactory?,
-        clientInfoAppName: String,
-        clientInfoAppVersion: String,
-    ) : this(
-        trustedSocketFactory,
-        oAuth2TokenProviderFactory,
-        clientInfoAppName,
-        clientInfoAppVersion,
-        imapStoreFactory = ImapStore.Companion,
-    )
 
     @Suppress("TooGenericExceptionCaught")
     override fun getFolders(serverSettings: ServerSettings, authStateStorage: AuthStateStorage?): List<RemoteFolder> {
@@ -45,7 +35,7 @@ class ImapFolderFetcher internal constructor(
             override fun clientInfo() = ImapClientInfo(appName = clientInfoAppName, appVersion = clientInfoAppVersion)
         }
         val oAuth2TokenProvider = createOAuth2TokenProviderOrNull(authStateStorage)
-        val store = imapStoreFactory.create(serverSettings, config, trustedSocketFactory, oAuth2TokenProvider)
+        val store = imapStoreFactory.create(serverSettings, config, trustedSocketFactory, oAuth2TokenProvider, logger)
 
         return try {
             store.getFolders()

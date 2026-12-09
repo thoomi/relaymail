@@ -33,8 +33,9 @@ internal class MigrationTo90(
     private val db: SQLiteDatabase,
     private val migrationsHelper: MigrationsHelper,
     private val logger: Logger = Log,
-    private val imapStoreFactory: ImapStoreFactory = ImapStore.Companion,
 ) : KoinComponent {
+
+    private val imapStoreFactory: ImapStoreFactory  by inject()
     private val trustedSocketFactory: TrustedSocketFactory by inject()
     private val clientInfoAppName: String by inject(named("ClientInfoAppName"))
     private val clientInfoAppVersion: String by inject(named("ClientInfoAppVersion"))
@@ -95,6 +96,7 @@ internal class MigrationTo90(
             config = createImapStoreConfig(account),
             trustedSocketFactory = trustedSocketFactory,
             oauthTokenProvider = oAuth2TokenProvider,
+            logger = logger,
         )
     }
 
