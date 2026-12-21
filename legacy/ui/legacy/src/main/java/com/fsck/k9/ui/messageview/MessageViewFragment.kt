@@ -68,7 +68,6 @@ import com.fsck.k9.ui.messageview.MessageCryptoPresenter.MessageCryptoMvpView
 import com.fsck.k9.ui.settings.account.AccountSettingsActivity
 import com.fsck.k9.ui.share.ShareIntentBuilder
 import java.util.Locale
-import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
@@ -91,6 +90,7 @@ import net.thunderbird.core.ui.contract.mvi.observe
 import net.thunderbird.core.ui.theme.api.FeatureThemeProvider
 import net.thunderbird.core.ui.theme.api.Theme
 import net.thunderbird.core.ui.theme.manager.ThemeManager
+import net.thunderbird.feature.mail.folder.FolderId
 import net.thunderbird.feature.mail.folder.api.OutboxFolderManager
 import net.thunderbird.feature.mail.message.export.MessageExporter
 import net.thunderbird.feature.mail.message.export.MessageFileNameSuggester
@@ -165,7 +165,7 @@ class MessageViewFragment :
      * Used to temporarily store the destination folder for refile operations if a confirmation
      * dialog is shown.
      */
-    private var destinationFolderId: Long? = null
+    private var destinationFolderId: FolderId? = null
     private lateinit var fragmentListener: MessageViewFragmentListener
 
     private lateinit var account: LegacyAccount
@@ -677,7 +677,7 @@ class MessageViewFragment :
         invalidateMenu()
     }
 
-    private fun onRefile(destinationFolderId: Long?) {
+    private fun onRefile(destinationFolderId: FolderId?) {
         if (destinationFolderId == null || !messagingController.isMoveCapable(account.id)) {
             return
         }
@@ -687,7 +687,8 @@ class MessageViewFragment :
             return
         }
 
-        if (destinationFolderId == account.spamFolderId && interactionSettings.isConfirmSpam) {
+        val spamFolderId = account.spamFolderId
+        if (destinationFolderId == spamFolderId && interactionSettings.isConfirmSpam) {
             this.destinationFolderId = destinationFolderId
             showDialog(R.id.dialog_confirm_spam)
         } else {
@@ -695,11 +696,16 @@ class MessageViewFragment :
         }
     }
 
-    private fun refileMessage(destinationFolderId: Long) {
+    private fun refileMessage(destinationFolderId: FolderId) {
         fragmentListener.performNavigationAfterMessageRemoval()
 
         val sourceFolderId = messageReference.folderId
-        messagingController.moveMessage(account.id, sourceFolderId, messageReference, destinationFolderId)
+        messagingController.moveMessage(
+            account.id,
+            sourceFolderId,
+            messageReference,
+            destinationFolderId,
+        )
     }
 
     fun onReply(forceReplyAction: Boolean = false) {
@@ -750,8 +756,7 @@ class MessageViewFragment :
     }
 
     fun onMove() {
-        check(messagingController.isMoveCapable(account.id))
-        checkNotNull(message)
+        if (!messagingController.isMoveCapable(account.id)) return
 
         if (!messagingController.isMoveCapable(messageReference)) {
             Toast.makeText(activity, R.string.move_copy_cannot_copy_unsynced_message, Toast.LENGTH_LONG).show()
@@ -769,8 +774,7 @@ class MessageViewFragment :
     }
 
     fun onCopy() {
-        check(messagingController.isCopyCapable(account.id))
-        checkNotNull(message)
+        if (!messagingController.isCopyCapable(account.id)) return
 
         if (!messagingController.isCopyCapable(messageReference)) {
             Toast.makeText(activity, R.string.move_copy_cannot_copy_unsynced_message, Toast.LENGTH_LONG).show()
@@ -906,11 +910,10 @@ class MessageViewFragment :
         copyMessage(messageReference, destinationFolderId)
     }
 
-    private fun setLastSelectedFolderId(folderId: Long) {
+    private fun setLastSelectedFolderId(folderId: FolderId) {
         lastSelectedFolderStore.set(account.id, folderId)
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun onExportEml() {
         // Mark this flow as an EML export so the result handler doesn't touch attachment logic
         pendingEmlExport = true
@@ -948,6 +951,7 @@ class MessageViewFragment :
     }
 
     fun onToggleRead() {
+        if (isOutbox) return
         val message = checkNotNull(this.message)
         val isMarkAsUnreadAction = message.isSet(Flag.SEEN)
 
@@ -959,6 +963,7 @@ class MessageViewFragment :
     }
 
     fun onToggleFlagged() {
+        if (isOutbox) return
         toggleFlag(Flag.FLAGGED)
     }
 
@@ -967,19 +972,35 @@ class MessageViewFragment :
         val message = checkNotNull(this.message)
 
         val newState = !message.isSet(flag)
-        messagingController.setFlag(account.id, message.folder.databaseId, listOf(message), flag, newState)
+        messagingController.setFlag(
+            account.id,
+            message.folder.folderId,
+            listOf(message),
+            flag,
+            newState,
+        )
 
         messageTopView.setHeaders(message, account, true)
 
         invalidateMenu()
     }
 
-    private fun moveMessage(reference: MessageReference, folderId: Long) {
-        messagingController.moveMessage(account.id, messageReference.folderId, reference, folderId)
+    private fun moveMessage(reference: MessageReference, folderId: FolderId) {
+        messagingController.moveMessage(
+            account.id,
+            messageReference.folderId,
+            reference,
+            folderId,
+        )
     }
 
-    private fun copyMessage(reference: MessageReference, folderId: Long) {
-        messagingController.copyMessage(account.id, messageReference.folderId, reference, folderId)
+    private fun copyMessage(reference: MessageReference, folderId: FolderId) {
+        messagingController.copyMessage(
+            account.id,
+            messageReference.folderId,
+            reference,
+            folderId,
+        )
     }
 
     private fun showDialog(dialogId: Int) {
@@ -1066,6 +1087,9 @@ class MessageViewFragment :
 
     private val isMessageRead: Boolean
         get() = message?.isSet(Flag.SEEN) == true
+
+    val isMessageLoaded: Boolean
+        get() = message != null
 
     private val isCopyCapable: Boolean
         get() = !isOutbox && messagingController.isCopyCapable(account.id)

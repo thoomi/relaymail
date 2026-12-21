@@ -8,7 +8,6 @@ import com.fsck.k9.mailstore.LocalStoreProvider
 import com.fsck.k9.mailstore.toDatabaseFolderType
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -20,6 +19,8 @@ import net.thunderbird.components.core.logging.Logger
 import net.thunderbird.components.core.outcome.Outcome
 import net.thunderbird.components.core.outcome.handleAsync
 import net.thunderbird.feature.account.AccountId
+import net.thunderbird.feature.mail.folder.FolderId
+import net.thunderbird.feature.mail.folder.LegacyFolderIdFactory
 import net.thunderbird.feature.mail.folder.api.OutboxFolderManager
 
 private const val TAG = "DefaultOutboxFolderManager"
@@ -29,14 +30,10 @@ private const val VISIBLE_LIMIT = 100
 class DefaultOutboxFolderManager(
     private val logger: Logger,
     private val localStoreProvider: LocalStoreProvider,
-    private val outboxFolderIdCache: TimeLimitedCache<AccountId, Long>,
+    private val outboxFolderIdCache: TimeLimitedCache<AccountId, FolderId>,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : OutboxFolderManager {
-    @OptIn(ExperimentalTime::class)
-    override suspend fun getOutboxFolderId(
-        accountId: AccountId,
-        createIfMissing: Boolean,
-    ): Long {
+    override suspend fun getOutboxFolderId(accountId: AccountId): FolderId {
         logger.verbose(TAG) { "getOutboxFolderId() called with: uuid = $accountId" }
         outboxFolderIdCache[accountId]?.let { entry ->
             logger.debug(TAG) {
@@ -49,7 +46,7 @@ class DefaultOutboxFolderManager(
         return withContext(ioDispatcher) {
             val localStore = createLocalStore(accountId)
 
-            var outboxId = try {
+            var outboxId: FolderId? = try {
                 suspendCancellableCoroutine { continuation ->
                     localStore.database.execute(false) { db ->
                         db.rawQuery(
@@ -63,8 +60,9 @@ class DefaultOutboxFolderManager(
                             }
 
                             if (id != -1L) {
-                                outboxFolderIdCache.set(key = accountId, value = id)
-                                continuation.resume(id)
+                                val folderId = LegacyFolderIdFactory.of(accountId.value, id)
+                                outboxFolderIdCache.set(key = accountId, value = folderId)
+                                continuation.resume(folderId)
                             } else {
                                 continuation.resumeWithException(MessagingException("Outbox folder not found"))
                             }
@@ -73,10 +71,10 @@ class DefaultOutboxFolderManager(
                 }
             } catch (e: MessagingException) {
                 logger.warn(TAG, e) { "getOutboxFolderId: Couldn't find Outbox folder." }
-                -1L
+                null
             }
 
-            if (createIfMissing && outboxId == -1L) {
+            if (outboxId == null) {
                 logger.debug(TAG) { "Creating Outbox folder." }
                 createOutboxFolder(accountId).handleAsync(
                     onSuccess = {
@@ -85,17 +83,18 @@ class DefaultOutboxFolderManager(
                         outboxId = it
                     },
                     onFailure = { exception ->
+                        // Nothing is cached, so the next call tries to create the folder again.
                         logger.error(TAG, exception) { "Failed to create Outbox folder." }
                         throw exception
                     },
                 )
             }
 
-            outboxId
+            checkNotNull(outboxId) { "Outbox folder not found" }
         }
     }
 
-    override suspend fun createOutboxFolder(accountId: AccountId): Outcome<Long, Exception> =
+    override suspend fun createOutboxFolder(accountId: AccountId): Outcome<FolderId, Exception> =
         withContext(ioDispatcher) {
             logger.verbose(TAG) { "createOutboxFolder() called with: id = $accountId" }
             val localStore = createLocalStore(accountId)

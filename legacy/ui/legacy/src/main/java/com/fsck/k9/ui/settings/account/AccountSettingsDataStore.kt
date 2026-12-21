@@ -15,6 +15,10 @@ import net.thunderbird.core.android.account.LegacyAccountManager
 import net.thunderbird.core.android.account.MessageFormat
 import net.thunderbird.core.android.account.QuoteStyle
 import net.thunderbird.core.android.account.ShowPictures
+import net.thunderbird.feature.mail.folder.FolderId
+import net.thunderbird.feature.mail.folder.FolderIdFactory
+import net.thunderbird.feature.mail.folder.FolderRole
+import net.thunderbird.feature.mail.folder.UnifiedFolderSettings
 import net.thunderbird.feature.mail.folder.api.SpecialFolderSelection
 import net.thunderbird.feature.notification.NotificationLight
 import net.thunderbird.feature.notification.NotificationVibration
@@ -71,6 +75,8 @@ class AccountSettingsDataStore(
             "upload_sent_messages" -> account.isUploadSentMessages
             "ignore_chat_messages" -> account.isIgnoreChatMessages
             "subscribed_folders_only" -> account.isSubscribedFoldersOnly
+            PREFERENCE_UNIFIED_FOLDERS_INCLUDED -> account.folderSettings.unified.isAccountIncluded
+            in UNIFIED_FOLDER_ROLE_PREFERENCES -> account.folderSettings.unified.includesRole(key)
             else -> defValue
         }
     }
@@ -96,6 +102,8 @@ class AccountSettingsDataStore(
             "upload_sent_messages" -> updateValue { it.copy(isUploadSentMessages = value) }
             "ignore_chat_messages" -> updateValue { it.copy(isIgnoreChatMessages = value) }
             "subscribed_folders_only" -> updateSubscribedFoldersOnly(value)
+            PREFERENCE_UNIFIED_FOLDERS_INCLUDED -> updateUnifiedFolderSettings { it.copy(isAccountIncluded = value) }
+            in UNIFIED_FOLDER_ROLE_PREFERENCES -> updateUnifiedFolderRole(key, value)
             else -> return
         }
 
@@ -312,14 +320,18 @@ class AccountSettingsDataStore(
         }
     }
 
-    private fun extractFolderId(preferenceValue: String): Long? {
+    private fun extractFolderId(preferenceValue: String): FolderId? {
         val folderValue = preferenceValue.substringAfter(FolderListPreference.FOLDER_VALUE_DELIMITER)
-        return if (folderValue == FolderListPreference.NO_FOLDER_VALUE) null else folderValue.toLongOrNull()
+        return if (folderValue == FolderListPreference.NO_FOLDER_VALUE) {
+            null
+        } else {
+            runCatching { FolderIdFactory.of(folderValue) }.getOrNull()
+        }
     }
 
     private fun saveSpecialFolderSelection(
         preferenceValue: String,
-        specialFolderSetter: (Long?, SpecialFolderSelection) -> Unit,
+        specialFolderSetter: (FolderId?, SpecialFolderSelection) -> Unit,
     ) {
         val specialFolder = extractFolderId(preferenceValue)
 
@@ -332,13 +344,14 @@ class AccountSettingsDataStore(
         specialFolderSetter(specialFolder, specialFolderSelection)
     }
 
-    private fun loadSpecialFolder(specialFolderId: Long?, specialFolderSelection: SpecialFolderSelection): String {
+    private fun loadSpecialFolder(specialFolderId: FolderId?, specialFolderSelection: SpecialFolderSelection): String {
         val prefix = when (specialFolderSelection) {
             SpecialFolderSelection.AUTOMATIC -> FolderListPreference.AUTOMATIC_PREFIX
             SpecialFolderSelection.MANUAL -> FolderListPreference.MANUAL_PREFIX
         }
 
-        return prefix + (specialFolderId?.toString() ?: FolderListPreference.NO_FOLDER_VALUE)
+        val folderValue = specialFolderId?.toString()
+        return prefix + (folderValue ?: FolderListPreference.NO_FOLDER_VALUE)
     }
 
     private fun getCombinedVibrationValue(): String {
@@ -372,6 +385,37 @@ class AccountSettingsDataStore(
             updateValue { it.copy(isSubscribedFoldersOnly = value) }
             requestFollowUpAction(FollowUpAction.REFRESH_FOLDER_LIST)
         }
+    }
+
+    private fun updateUnifiedFolderRole(key: String, isIncluded: Boolean) {
+        val role = UNIFIED_FOLDER_ROLE_PREFERENCES.getValue(key)
+        updateUnifiedFolderSettings { settings ->
+            val excludedRoles = if (isIncluded) settings.excludedRoles - role else settings.excludedRoles + role
+            settings.copy(excludedRoles = excludedRoles)
+        }
+    }
+
+    private fun updateUnifiedFolderSettings(update: (UnifiedFolderSettings) -> UnifiedFolderSettings) {
+        updateValue {
+            it.copy(folderSettings = it.folderSettings.copy(unified = update(it.folderSettings.unified)))
+        }
+    }
+
+    private fun UnifiedFolderSettings.includesRole(key: String): Boolean {
+        return UNIFIED_FOLDER_ROLE_PREFERENCES.getValue(key) !in excludedRoles
+    }
+
+    private companion object {
+        const val PREFERENCE_UNIFIED_FOLDERS_INCLUDED = "unified_folders_included"
+
+        val UNIFIED_FOLDER_ROLE_PREFERENCES = mapOf(
+            "unified_folders_inbox" to FolderRole.INBOX,
+            "unified_folders_drafts" to FolderRole.DRAFTS,
+            "unified_folders_sent" to FolderRole.SENT,
+            "unified_folders_archive" to FolderRole.ARCHIVE,
+            "unified_folders_spam" to FolderRole.SPAM,
+            "unified_folders_trash" to FolderRole.TRASH,
+        )
     }
 }
 
